@@ -39,3 +39,36 @@ create policy "arc_archive_admin_upload_images_v1"
     and lower(coalesce(auth.jwt() ->> 'email','')) = lower('mhmdshraideh83@gmail.com')
   );
 
+-- Customers can submit orders, but only the configured admin can read or update them.
+create table if not exists public.arc_archive_orders_v1 (
+  id uuid primary key default gen_random_uuid(),
+  order_number text not null unique default ('AR-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,10))),
+  customer_name text not null check (char_length(customer_name) between 1 and 100),
+  phone text not null check (char_length(phone) between 6 and 30),
+  governorate text not null check (char_length(governorate) between 1 and 80),
+  city text not null check (char_length(city) between 1 and 100),
+  address text not null check (char_length(address) between 1 and 240),
+  notes text not null default '' check (char_length(notes) <= 300),
+  items jsonb not null check (jsonb_typeof(items) = 'array'),
+  total_price numeric(10,2) not null check (total_price >= 0),
+  order_status text not null default 'new' check (order_status in ('new','confirmed','preparing','shipped','completed','cancelled')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.arc_archive_orders_v1 enable row level security;
+drop policy if exists "arc_archive_orders_public_create_v1" on public.arc_archive_orders_v1;
+create policy "arc_archive_orders_public_create_v1"
+  on public.arc_archive_orders_v1 for insert to anon, authenticated
+  with check (true);
+drop policy if exists "arc_archive_orders_admin_read_v1" on public.arc_archive_orders_v1;
+create policy "arc_archive_orders_admin_read_v1"
+  on public.arc_archive_orders_v1 for select to authenticated
+  using (lower(coalesce(auth.jwt() ->> 'email','')) = lower('mhmdshraideh83@gmail.com'));
+drop policy if exists "arc_archive_orders_admin_update_v1" on public.arc_archive_orders_v1;
+create policy "arc_archive_orders_admin_update_v1"
+  on public.arc_archive_orders_v1 for update to authenticated
+  using (lower(coalesce(auth.jwt() ->> 'email','')) = lower('mhmdshraideh83@gmail.com'))
+  with check (lower(coalesce(auth.jwt() ->> 'email','')) = lower('mhmdshraideh83@gmail.com'));
+grant insert on table public.arc_archive_orders_v1 to anon, authenticated;
+grant select, update on table public.arc_archive_orders_v1 to authenticated;
+
